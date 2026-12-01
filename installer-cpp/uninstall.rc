@@ -4,8 +4,8 @@ IDI_APP ICON "assets/app.ico"
 1 24 "installer-cpp/setup.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,1,0,0
+PRODUCTVERSION 1,1,0,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -18,11 +18,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Local"
             VALUE "FileDescription", "Delta Force Tuner Uninstaller"
-            VALUE "FileVersion", "1.0.1.0"
+            VALUE "FileVersion", "1.1.0.0"
             VALUE "InternalName", "Uninstall"
             VALUE "OriginalFilename", "Uninstall.exe"
             VALUE "ProductName", "Delta Force Tuner"
-            VALUE "ProductVersion", "1.0.1.0"
+            VALUE "ProductVersion", "1.1.0.0"
         END
     END
     BLOCK "VarFileInfo"

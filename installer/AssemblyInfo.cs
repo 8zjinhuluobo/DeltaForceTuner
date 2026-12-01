@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Runtime.InteropServices;
 
 #if UNINSTALL
@@ -11,6 +11,6 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyProduct("DeltaForceTuner Setup")]
 [assembly: AssemblyCompany("Local")]
 [assembly: AssemblyCopyright("本地工具，未签名")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 [assembly: ComVisible(false)]

@@ -1,0 +1,54 @@
+性能叠加（1.1.0）验收记录
+============================
+日期：2026-12-01
+环境：Windows 11 Pro 25H2 26200.9711，i9-12900H（6P+8E），Iris Xe，2520x1680@60Hz，缩放 150%
+
+一、FPS 数据源结论
+- 旧实现用 DXGI 桌面复制统计呈现帧，实测只跟随屏幕合成节奏：
+  静止桌面恒为 60 FPS；用一个 10ms/33ms/1000ms 三种节奏的模拟动画对比，
+  叠加层分别显示约 171/118/60，说明它数的是 DWM 合成帧，而不是游戏帧。
+- 因此移除 DXGI 实现，改为 Intel PresentMon 2.6.0（MIT）：
+  以子进程方式启动同目录 PresentMon.exe，只统计
+  DeltaForceClient-Win64-Shipping.exe / BHDClient-Win64-Shipping.exe 的呈现帧，
+  按 1000ms 滑动窗口计数；1600ms 无数据回落为 0。
+- PresentMon 非管理员运行时报：
+  error: failed to start trace session: access denied.（退出码 6）
+  工具将其识别为致命错误，FPS 显示“—”，不再重复拉起。
+
+二、桩程序验证（不依赖真实游戏与管理员）
+- 自制 PresentMon.exe 桩：每秒写 30 行（受 Console 开销影响实测 21.4 行/秒）。
+- 叠加层显示 21 FPS，与真实输出行数一致，说明解析与计时正确。
+- 错误桩：stdout 无数据、stderr 打印 access denied 后退出。
+- 叠加层稳定显示“—”，且日志确认没有反复拉起子进程。
+
+三、叠加层真机表现
+- 桌面截图（3 倍放大）确认：卡片圆角、橙色描边、FPS 大数字按帧率分档变色，
+  CPU/GPU 双列、RAM 一行；右上角位置 176x97 @ 2520x1680 正确。
+- 窗口属性：扩展样式 0x080900A8（topmost/transparent/noactivate/toolwindow/layered），
+  GetDpiForWindow=144，物理尺寸 176x97。
+- 仅游戏模式：用假游戏进程 SetForegroundWindow 后叠加窗 visible=True；
+  杀掉假游戏回落桌面后 visible=False。
+- 托盘“切换性能叠加”可正常启停；设置页改动会自动重启叠加层应用新样式。
+
+四、安装包验收（原生 C++ 安装器，1.1.0）
+- 前置：必须把 DeltaForceTunerSetup.exe 复制到普通目录（如 C:\DFTTest）再运行。
+  deepseek-harness 工作区带 Low Mandatory Level 完整性标签，在该目录直接运行会
+  静默失败（退出码 1、不落文件、不写日志），属目录环境问题，不是安装包缺陷。
+- 静默安装：
+  SetupFinal.exe --install --dir=C:\DFTTest\inst4 --force-close --no-launch
+                 --no-shortcuts --no-desktop --no-registry
+  退出码 0；若本工具正在运行，必须加 --force-close，否则报
+  “程序正在运行，请先退出后再安装。”并退出码 1。
+- 安装目录 8 个文件：
+  使用说明.txt、DeltaForceTuner.exe、PresentMon-LICENSE.txt、PresentMon.exe、
+  preview.png、README.md、SHA256.txt、Uninstall.exe
+- 主程序版本 1.1.0.0；安装版 --selftest 输出 RESULT=PASS warnings=0；
+  非管理员下“帧率采集：不可用（PresentMon requires elevated privilege）”属预期。
+- 静默卸载：
+  Uninstall.exe --quiet --dir=C:\DFTTest\inst4 --no-registry --force-close
+  退出码 0；约 2 秒后安装目录被自删除清空。
+
+五、哈希（2026-12-01 最终构建）
+D319D948E17514452D8F19A4910DFACE214133E76E81DF9CD09201BD73935CA4  DeltaForceTuner.exe
+BEC8507BECD20CC153B76F35897D1EB22A0F1D3EC78CD40C8F7460BD8E0A1CAF  DeltaForceTunerSetup.exe
+B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF  PresentMon.exe（Intel 官方 2.6.0 x64）

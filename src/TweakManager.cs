@@ -651,6 +651,13 @@ namespace DeltaForceTuner
         public bool MinimizeToTray = true;
         public string LastPage = "overview";
 
+        // 性能叠加（游戏内 OSD）的显示设置；只影响本工具的叠加窗口
+        public string OverlayPos = "tr";
+        public int OverlayAlpha = 90;
+        public string OverlayScale = "1";
+        public string OverlayItems = "fps,cpu,gpu,ram";
+        public bool OverlayOnlyGame = true;
+
         public static StateStore Load()
         {
             StateStore s = new StateStore();
@@ -707,6 +714,20 @@ namespace DeltaForceTuner
                     s.MinimizeToTray = Attr(ace, "tray") != "false";
                     s.LastPage = Attr(ace, "page");
                     if (string.IsNullOrEmpty(s.LastPage)) s.LastPage = "overview";
+                }
+                XmlNode overlay = root.SelectSingleNode("Overlay");
+                if (overlay != null)
+                {
+                    string pos = Attr(overlay, "pos");
+                    if (!string.IsNullOrEmpty(pos)) s.OverlayPos = pos;
+                    int alpha;
+                    if (int.TryParse(Attr(overlay, "alpha"), out alpha)) s.OverlayAlpha = Math.Max(50, Math.Min(100, alpha));
+                    string scale = Attr(overlay, "scale");
+                    if (!string.IsNullOrEmpty(scale)) s.OverlayScale = scale;
+                    string items = Attr(overlay, "items");
+                    if (!string.IsNullOrEmpty(items)) s.OverlayItems = items;
+                    string only = Attr(overlay, "onlyGame");
+                    if (!string.IsNullOrEmpty(only)) s.OverlayOnlyGame = only != "false";
                 }
                 XmlNode originals = root.SelectSingleNode("AceOriginals");
                 if (originals != null)
@@ -791,6 +812,13 @@ namespace DeltaForceTuner
                     w.WriteAttributeString("restore", RestoreOnExit ? "true" : "false");
                     w.WriteAttributeString("tray", MinimizeToTray ? "true" : "false");
                     w.WriteAttributeString("page", LastPage);
+                    w.WriteEndElement();
+                    w.WriteStartElement("Overlay");
+                    w.WriteAttributeString("pos", OverlayPos);
+                    w.WriteAttributeString("alpha", OverlayAlpha.ToString(CultureInfo.InvariantCulture));
+                    w.WriteAttributeString("scale", OverlayScale);
+                    w.WriteAttributeString("items", OverlayItems);
+                    w.WriteAttributeString("onlyGame", OverlayOnlyGame ? "true" : "false");
                     w.WriteEndElement();
                     w.WriteStartElement("AceOriginals");
                     for (int i = 0; i < AceOriginals.Count; i++)

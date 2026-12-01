@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -24,7 +24,7 @@ namespace DeltaForceTuner
 
                 sb.AppendLine("三角洲行动 · 本机调优助手 — 只读自检");
                 sb.AppendLine("生成时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                sb.AppendLine("程序版本: 1.0.1");
+                sb.AppendLine("程序版本: 1.1.0");
                 sb.AppendLine("管理员权限: " + (Elevation.IsAdmin ? "是" : "否"));
                 sb.AppendLine("配置文件: " + store.FilePath);
                 sb.AppendLine();
@@ -72,6 +72,20 @@ namespace DeltaForceTuner
                 bool affinityOk = TestAffinity(topo, out affinityResult);
                 if (!affinityOk) warnings++;
                 sb.AppendLine(affinityResult);
+                sb.AppendLine();
+                sb.AppendLine("[性能叠加能力]");
+                PerfSnapshot perf;
+                using (PerfMonitor mon = new PerfMonitor(true))
+                {
+                    mon.SetActive(true);
+                    System.Threading.Thread.Sleep(400);
+                    mon.Sample();
+                    System.Threading.Thread.Sleep(1200);
+                    perf = mon.Sample();
+                }
+                sb.AppendLine("CPU 采样: " + perf.Cpu + "%");
+                sb.AppendLine("GPU 计数器: " + (perf.Gpu >= 0 ? "可用 (" + perf.Gpu + "%)" : "不可用 (" + perf.GpuNote + ")"));
+                sb.AppendLine("帧率采集: " + (perf.FpsAvailable ? "可用 (" + perf.Fps + " fps)" : "不可用 (" + perf.FpsNote + ")"));
                 sb.AppendLine();
                 sb.AppendLine("[只读保证]");
                 sb.AppendLine("本次自检只读取系统/游戏信息；没有写入注册表、电源计划或游戏文件。");

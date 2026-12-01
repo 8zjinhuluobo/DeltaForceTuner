@@ -13,6 +13,8 @@
 
 # 个人设置备份与日志
 /data/
+/dist/data/
+/dist/selftest*.txt
 *.log
 *.user
 

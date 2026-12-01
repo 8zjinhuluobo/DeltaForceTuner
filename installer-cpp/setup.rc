@@ -9,10 +9,12 @@ IDR_README RCDATA "build-cpp/readme.txt"
 IDR_README_MD RCDATA "build-cpp/README.md"
 IDR_PREVIEW RCDATA "build-cpp/preview.png"
 IDR_SHA RCDATA "build-cpp/SHA256.txt"
+IDR_PRESENTMON RCDATA "build-cpp/PresentMon.exe"
+IDR_PRESENTMON_LICENSE RCDATA "build-cpp/PresentMon-LICENSE.txt"
 
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,1,0,0
+PRODUCTVERSION 1,1,0,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -25,11 +27,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Local"
             VALUE "FileDescription", "Delta Force Tuner Setup"
-            VALUE "FileVersion", "1.0.1.0"
+            VALUE "FileVersion", "1.1.0.0"
             VALUE "InternalName", "DeltaForceTunerSetup"
             VALUE "OriginalFilename", "DeltaForceTunerSetup.exe"
             VALUE "ProductName", "Delta Force Tuner"
-            VALUE "ProductVersion", "1.0.1.0"
+            VALUE "ProductVersion", "1.1.0.0"
         END
     END
     BLOCK "VarFileInfo"

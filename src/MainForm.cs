@@ -1,8 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -30,6 +32,7 @@ namespace DeltaForceTuner
         private RoundButton _refreshBtn;
         private FlowLayoutPanel _overviewPage;
         private FlowLayoutPanel _settingsPage;
+        private FlowLayoutPanel _overlayPage;
         private FlowLayoutPanel _acePage;
         private FlowLayoutPanel _helpPage;
         private readonly Dictionary<string, NavButton> _navs = new Dictionary<string, NavButton>(StringComparer.OrdinalIgnoreCase);
@@ -94,7 +97,32 @@ namespace DeltaForceTuner
         private Label _toastLabel;
         private Timer _toastTimer;
         private Timer _tick;
+        private Timer _perfTimer;
         private NotifyIcon _tray;
+
+        // 性能叠加
+        private PerfMonitor _perf;
+        private PerfSnapshot _perfSnap;
+        private Card _osLiveCard;
+        private Card _osOptionCard;
+        private Card _osCapCard;
+        private Label _osHint;
+        private Label _osCapFps;
+        private Label _osCapGpu;
+        private string[] _osValueText = new string[] { "—", "—", "—", "—" };
+        private Color[] _osValueColor = new Color[] { Theme.Faint, Theme.Text, Theme.Text, Theme.Text };
+        private Pill _osStatePill;
+        private RoundButton _osStartBtn;
+        private RoundButton _osStopBtn;
+        private RoundButton[] _osPosBtns = new RoundButton[4];
+        private RoundButton[] _osAlphaBtns = new RoundButton[3];
+        private RoundButton[] _osScaleBtns = new RoundButton[3];
+        private RoundButton[] _osItemBtns = new RoundButton[4];
+        private Label[] _osCaps = new Label[4];
+        private ToggleSwitch _osOnlyGameTog;
+        private Process _overlayProc;
+        private bool _osRestarting;
+
         private bool _reallyExit;
         private bool _relaunching;
         private bool _balloonShown;
@@ -116,6 +144,12 @@ namespace DeltaForceTuner
             _tick.Interval = 2000;
             _tick.Tick += delegate { OnTick(); };
             _tick.Start();
+            _perfTimer = new Timer();
+            _perfTimer.Interval = 1000;
+            _perfTimer.Tick += delegate
+            {
+                if (_overlayPage != null && _overlayPage.Visible) UpdateOverlayLive();
+            };
             _toastTimer = new Timer();
             _toastTimer.Interval = 3600;
             _toastTimer.Tick += delegate { HideToast(); };
@@ -124,6 +158,13 @@ namespace DeltaForceTuner
                 FitToScreen();
                 LayoutAll();
                 RefreshAll();
+                if (_overlayPage != null && _overlayPage.Visible)
+                {
+                    EnsurePerf();
+                    if (_perf != null) _perf.SetActive(true);
+                    UpdateOverlayLive();
+                    if (_perfTimer != null) _perfTimer.Start();
+                }
                 if (!string.IsNullOrEmpty(_initialAction))
                 {
                     BeginInvoke(new MethodInvoker(delegate { RunInitialAction(); }));
@@ -230,6 +271,7 @@ namespace DeltaForceTuner
             {
                 { "overview", "概览", "\uE80F" },
                 { "settings", "性能开关", "\uE9D9" },
+                { "overlay", "性能叠加", "\uEC4A" },
                 { "ace", "ACE（可选）", "\uE950" },
                 { "help", "使用说明", "\uE897" }
             };
@@ -268,7 +310,7 @@ namespace DeltaForceTuner
             local.Size = new Size(190, 18);
             bottom.Controls.Add(local);
 
-            Label ver = MakeLabel("v1.0.1 · 所有更改可恢复", Theme.Tiny, Theme.Faint, Theme.Sidebar);
+            Label ver = MakeLabel("v1.1.0 · 所有更改可恢复", Theme.Tiny, Theme.Faint, Theme.Sidebar);
             ver.Location = new Point(18, 62);
             ver.Size = new Size(200, 18);
             bottom.Controls.Add(ver);
@@ -320,10 +362,12 @@ namespace DeltaForceTuner
         {
             _overviewPage = NewPage();
             _settingsPage = NewPage();
+            _overlayPage = NewPage();
             _acePage = NewPage();
             _helpPage = NewPage();
             BuildOverview();
             BuildSettings();
+            BuildOverlay();
             BuildAce();
             BuildHelp();
             ShowPage(_initialPage);
@@ -533,6 +577,531 @@ namespace DeltaForceTuner
             note.Resize += delegate { l.Width = note.Width - 44; };
         }
 
+        private void BuildOverlay()
+        {
+            _osLiveCard = NewCard(214);
+            AddCard(_overlayPage, _osLiveCard, 214);
+            AddCardTitle(_osLiveCard, "实时指标", "与叠加层同源采样；叠加层是独立小进程，随时可关");
+
+            _osStatePill = new Pill();
+            _osStatePill.SetText("未运行");
+            _osStatePill.BackColor = _osLiveCard.FillColor;
+            _osStatePill.Location = new Point(_osLiveCard.Width - 120, 18);
+            _osLiveCard.Controls.Add(_osStatePill);
+
+            string[] caps = new string[] { "FPS", "CPU", "GPU", "内存" };
+            for (int i = 0; i < 4; i++)
+            {
+                _osCaps[i] = MakeLabel(caps[i], Theme.Tiny, Theme.Faint, _osLiveCard.FillColor);
+                _osCaps[i].Size = new Size(150, 18);
+                _osLiveCard.Controls.Add(_osCaps[i]);
+            }
+            // 25pt 的数值直接画在卡片上：Label 的固定高度会把数字上下裁掉
+            _osLiveCard.Paint += PaintOverlayMetrics;
+
+            _osHint = MakeLabel("帧率采集准备中…", Theme.Tiny, Theme.Faint, _osLiveCard.FillColor);
+            _osHint.AutoEllipsis = true;
+            _osLiveCard.Controls.Add(_osHint);
+
+            RoundButton preview = MakeButton("生成预览图", 118, 34, true);
+            preview.Font = Theme.Tiny;
+            preview.BackColor = _osLiveCard.FillColor;
+            preview.Click += delegate { SaveOverlayPreview(); };
+            _osLiveCard.Controls.Add(preview);
+            preview.Tag = "preview";
+
+            _osStartBtn = MakeButton("启动叠加", 128, 34, false);
+            _osStartBtn.Font = Theme.Small;
+            _osStartBtn.Click += delegate { StartOverlay(false); };
+            _osLiveCard.Controls.Add(_osStartBtn);
+
+            _osStopBtn = MakeButton("停止", 96, 34, true);
+            _osStopBtn.Font = Theme.Small;
+            _osStopBtn.BackColor = _osLiveCard.FillColor;
+            _osStopBtn.Click += delegate { StopOverlay(false); };
+            _osLiveCard.Controls.Add(_osStopBtn);
+            _osLiveCard.Resize += delegate { LayoutOverlay(); };
+
+            _osOptionCard = NewCard(292);
+            AddCard(_overlayPage, _osOptionCard, 292);
+            AddCardTitle(_osOptionCard, "叠加层设置", "改完立即保存；叠加层在运行时会自动重启以应用新样式");
+
+            Label posLabel = MakeLabel("角落位置", Theme.Small, Theme.Muted, _osOptionCard.FillColor);
+            posLabel.Location = new Point(22, 78);
+            posLabel.Size = new Size(110, 22);
+            _osOptionCard.Controls.Add(posLabel);
+            string[] posText = new string[] { "左上", "右上", "左下", "右下" };
+            string[] posKey = new string[] { "tl", "tr", "bl", "br" };
+            for (int i = 0; i < 4; i++)
+            {
+                RoundButton b = MakeButton(posText[i], 70, 30, true);
+                b.Font = Theme.Small;
+                b.BackColor = _osOptionCard.FillColor;
+                string key = posKey[i];
+                b.Click += delegate { SetOverlayPos(key); };
+                _osOptionCard.Controls.Add(b);
+                _osPosBtns[i] = b;
+            }
+
+            Label alphaLabel = MakeLabel("背景不透明度", Theme.Small, Theme.Muted, _osOptionCard.FillColor);
+            alphaLabel.Location = new Point(22, 120);
+            alphaLabel.Size = new Size(110, 22);
+            _osOptionCard.Controls.Add(alphaLabel);
+            int[] alphas = new int[] { 80, 90, 95 };
+            for (int i = 0; i < 3; i++)
+            {
+                RoundButton b = MakeButton(alphas[i] + "%", 70, 30, true);
+                b.Font = Theme.Small;
+                b.BackColor = _osOptionCard.FillColor;
+                int value = alphas[i];
+                b.Click += delegate { SetOverlayAlpha(value); };
+                _osOptionCard.Controls.Add(b);
+                _osAlphaBtns[i] = b;
+            }
+
+            Label scaleLabel = MakeLabel("字号", Theme.Small, Theme.Muted, _osOptionCard.FillColor);
+            scaleLabel.Location = new Point(22, 162);
+            scaleLabel.Size = new Size(110, 22);
+            _osOptionCard.Controls.Add(scaleLabel);
+            string[] scaleText = new string[] { "小", "标准", "大" };
+            string[] scaleKey = new string[] { "0.85", "1", "1.15" };
+            for (int i = 0; i < 3; i++)
+            {
+                RoundButton b = MakeButton(scaleText[i], 70, 30, true);
+                b.Font = Theme.Small;
+                b.BackColor = _osOptionCard.FillColor;
+                string key = scaleKey[i];
+                b.Click += delegate { SetOverlayScale(key); };
+                _osOptionCard.Controls.Add(b);
+                _osScaleBtns[i] = b;
+            }
+
+            Label itemLabel = MakeLabel("显示内容", Theme.Small, Theme.Muted, _osOptionCard.FillColor);
+            itemLabel.Location = new Point(22, 204);
+            itemLabel.Size = new Size(110, 22);
+            _osOptionCard.Controls.Add(itemLabel);
+            string[] itemText = new string[] { "FPS", "CPU", "GPU", "内存" };
+            string[] itemKey = new string[] { "fps", "cpu", "gpu", "ram" };
+            for (int i = 0; i < 4; i++)
+            {
+                RoundButton b = MakeButton(itemText[i], 70, 30, true);
+                b.Font = Theme.Small;
+                b.BackColor = _osOptionCard.FillColor;
+                string key = itemKey[i];
+                b.Click += delegate { ToggleOverlayItem(key); };
+                _osOptionCard.Controls.Add(b);
+                _osItemBtns[i] = b;
+            }
+
+            Label onlyLabel = MakeLabel("只在游戏前台时显示", Theme.Small, Theme.Muted, _osOptionCard.FillColor);
+            onlyLabel.Location = new Point(190, 244);
+            onlyLabel.Size = new Size(220, 22);
+            _osOptionCard.Controls.Add(onlyLabel);
+            Label onlyHint = MakeLabel("关闭后桌面也会常驻显示", Theme.Tiny, Theme.Faint, _osOptionCard.FillColor);
+            onlyHint.Location = new Point(190, 264);
+            onlyHint.Size = new Size(260, 18);
+            _osOptionCard.Controls.Add(onlyHint);
+            _osOnlyGameTog = new ToggleSwitch();
+            _osOnlyGameTog.Location = new Point(132, 242);
+            _osOnlyGameTog.BackColor = _osOptionCard.FillColor;
+            _osOnlyGameTog.CheckedChanged += delegate
+            {
+                if (_osRestarting) return;
+                _store.OverlayOnlyGame = _osOnlyGameTog.Checked;
+                ApplyOverlaySettings(_osOnlyGameTog.Checked ? "已设为只在游戏前台显示" : "已设为桌面常驻显示");
+            };
+            _osOptionCard.Controls.Add(_osOnlyGameTog);
+
+            Card safety = NewCard(204);
+            AddCard(_overlayPage, safety, 204);
+            AddCardTitle(safety, "只做显示，不做注入", "一个普通的置顶透明窗口，和录屏软件类似");
+            AddCheckLine(safety, "不注入 DLL、不挂钩子、不读写游戏内存，也不改游戏文件和 ACE。", 66);
+            AddCheckLine(safety, "FPS 来自 Intel PresentMon（ETW 只读采集，只统计游戏进程的呈现帧）；GPU 来自 WMI 的 3D 引擎计数器。", 94);
+            AddCheckLine(safety, "PresentMon 需要管理员权限：普通权限下 FPS 显示“—”，以管理员身份重启工具即可。", 122);
+            Label warn = MakeLabel("反作弊提示：任何叠加层都可能被个别反作弊视为异常。默认关闭，排位前建议先关；游戏提示异常时立即停止叠加并重启游戏。", Theme.Tiny, Theme.Amber, safety.FillColor);
+            warn.Location = new Point(22, 152);
+            warn.Size = new Size(safety.Width - 44, 44);
+            safety.Controls.Add(warn);
+            safety.Resize += delegate { warn.Width = safety.Width - 44; };
+
+            _osCapCard = NewCard(132);
+            AddCard(_overlayPage, _osCapCard, 132);
+            AddCardTitle(_osCapCard, "采集能力", "只读系统计数器：没有驱动、没有服务、没有开机启动");
+            _osCapFps = MakeLabel("帧率采集：检测中…", Theme.Small, Theme.Muted, _osCapCard.FillColor);
+            _osCapFps.Location = new Point(22, 64);
+            _osCapFps.Size = new Size(_osCapCard.Width - 44, 22);
+            _osCapFps.AutoEllipsis = true;
+            _osCapCard.Controls.Add(_osCapFps);
+            _osCapGpu = MakeLabel("GPU 计数器：检测中…", Theme.Small, Theme.Muted, _osCapCard.FillColor);
+            _osCapGpu.Location = new Point(22, 92);
+            _osCapGpu.Size = new Size(_osCapCard.Width - 44, 22);
+            _osCapGpu.AutoEllipsis = true;
+            _osCapCard.Controls.Add(_osCapGpu);
+            _osCapCard.Resize += delegate
+            {
+                _osCapFps.Width = _osCapCard.Width - 44;
+                _osCapGpu.Width = _osCapCard.Width - 44;
+            };
+
+            UpdateOverlayOptionButtons();
+        }
+
+        private void SetOverlayPos(string pos)
+        {
+            _store.OverlayPos = pos;
+            ApplyOverlaySettings("位置已改为" + OverlayPosText(pos));
+        }
+
+        private void SetOverlayAlpha(int alpha)
+        {
+            _store.OverlayAlpha = alpha;
+            ApplyOverlaySettings("不透明度已设为 " + alpha + "%");
+        }
+
+        private void SetOverlayScale(string scale)
+        {
+            _store.OverlayScale = scale;
+            ApplyOverlaySettings("字号已调整");
+        }
+
+        private void ToggleOverlayItem(string key)
+        {
+            List<string> items = new List<string>(_store.OverlayItems.Split(','));
+            List<string> next = new List<string>();
+            bool removed = false;
+            for (int i = 0; i < items.Count; i++)
+            {
+                string it = items[i].Trim();
+                if (string.IsNullOrEmpty(it)) continue;
+                if (string.Equals(it, key, StringComparison.OrdinalIgnoreCase)) { removed = true; continue; }
+                next.Add(it);
+            }
+            if (!removed) next.Add(key);
+            if (next.Count == 0) next.Add(key); // 至少保留一项，避免空白窗口
+            _store.OverlayItems = string.Join(",", next.ToArray());
+            ApplyOverlaySettings(removed ? "已隐藏 " + key.ToUpperInvariant() : "已显示 " + key.ToUpperInvariant());
+        }
+
+        private void ApplyOverlaySettings(string message)
+        {
+            _store.Save();
+            UpdateOverlayOptionButtons();
+            bool wasRunning = OverlayRunning();
+            if (wasRunning)
+            {
+                _osRestarting = true;
+                StopOverlay(true);
+                StartOverlay(true);
+                _osRestarting = false;
+                message = message + "；叠加层已重启";
+            }
+            ShowToast(message, false);
+            UpdateOverlayUi();
+            if (_perfSnap != null) UpdateOverlayLive();
+        }
+
+        private void UpdateOverlayOptionButtons()
+        {
+            for (int i = 0; i < _osPosBtns.Length; i++)
+            {
+                string[] keys = new string[] { "tl", "tr", "bl", "br" };
+                StyleOption(_osPosBtns[i], keys[i] == _store.OverlayPos);
+            }
+            for (int i = 0; i < _osAlphaBtns.Length; i++)
+            {
+                int[] vals = new int[] { 80, 90, 95 };
+                StyleOption(_osAlphaBtns[i], vals[i] == _store.OverlayAlpha);
+            }
+            for (int i = 0; i < _osScaleBtns.Length; i++)
+            {
+                string[] keys = new string[] { "0.85", "1", "1.15" };
+                StyleOption(_osScaleBtns[i], keys[i] == _store.OverlayScale);
+            }
+            string[] itemKeys = new string[] { "fps", "cpu", "gpu", "ram" };
+            string items = "," + _store.OverlayItems + ",";
+            for (int i = 0; i < _osItemBtns.Length; i++)
+                StyleOption(_osItemBtns[i], items.IndexOf("," + itemKeys[i] + ",", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (_osOnlyGameTog != null) _osOnlyGameTog.SetCheckedSilently(_store.OverlayOnlyGame);
+        }
+
+        private void StyleOption(RoundButton b, bool selected)
+        {
+            if (b == null) return;
+            b.Ghost = !selected;
+            b.FillColor = Theme.Accent;
+            b.BorderColor = selected ? Theme.Accent : Theme.Border;
+            b.TextColor = selected ? Color.White : Theme.Muted;
+            b.Invalidate();
+        }
+
+        private string OverlayPosText(string pos)
+        {
+            if (pos == "tl") return "左上";
+            if (pos == "bl") return "左下";
+            if (pos == "br") return "右下";
+            return "右上";
+        }
+
+        private OverlayOptions CurrentOverlayOptions()
+        {
+            OverlayOptions o = new OverlayOptions();
+            o.Position = _store.OverlayPos;
+            o.Alpha = _store.OverlayAlpha;
+            double scale;
+            if (double.TryParse(_store.OverlayScale, NumberStyles.Float, CultureInfo.InvariantCulture, out scale)) o.Scale = scale;
+            string items = "," + _store.OverlayItems + ",";
+            o.ShowFps = items.IndexOf(",fps,", StringComparison.OrdinalIgnoreCase) >= 0;
+            o.ShowCpu = items.IndexOf(",cpu,", StringComparison.OrdinalIgnoreCase) >= 0;
+            o.ShowGpu = items.IndexOf(",gpu,", StringComparison.OrdinalIgnoreCase) >= 0;
+            o.ShowRam = items.IndexOf(",ram,", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!o.ShowFps && !o.ShowCpu && !o.ShowGpu && !o.ShowRam) { o.ShowFps = true; o.ShowCpu = true; o.ShowGpu = true; o.ShowRam = true; }
+            o.OnlyGame = _store.OverlayOnlyGame;
+            return o;
+        }
+
+        private bool OverlayRunning()
+        {
+            if (_overlayProc == null) return false;
+            try { return !_overlayProc.HasExited; }
+            catch { return false; }
+        }
+
+        private void StartOverlay(bool silent)
+        {
+            if (OverlayRunning())
+            {
+                if (!silent) ShowToast("叠加层已经在运行", false);
+                return;
+            }
+            OverlayOptions o = CurrentOverlayOptions();
+            o.ParentPid = Process.GetCurrentProcess().Id;
+            string exe = Application.ExecutablePath;
+            string dir = Path.GetDirectoryName(exe);
+            string guiExe = Path.Combine(dir, "DeltaForceTuner.exe");
+            if (!string.Equals(Path.GetFileName(exe), "DeltaForceTuner.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(guiExe))
+                exe = guiExe;
+            string args = string.Format(
+                "--overlay --pos={0} --alpha={1} --scale={2} --items={3} --only-game={4} --parent={5}",
+                o.Position, o.Alpha, o.Scale.ToString("0.##", CultureInfo.InvariantCulture), o.ItemsText(),
+                o.OnlyGame ? "1" : "0", o.ParentPid);
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(exe, args);
+                psi.UseShellExecute = false;
+                psi.WorkingDirectory = dir;
+                _overlayProc = Process.Start(psi);
+                Log.Info("启动性能叠加 pid=" + (_overlayProc == null ? 0 : _overlayProc.Id));
+                if (!silent)
+                    ShowToast("叠加层已启动" + (o.OnlyGame ? "，切到游戏后显示" : ""), false);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("启动性能叠加失败", ex);
+                if (!silent) ShowToast("启动失败：" + ex.Message, true);
+            }
+            UpdateOverlayUi();
+        }
+
+        private void StopOverlay(bool silent)
+        {
+            if (_overlayProc != null)
+            {
+                try { if (!_overlayProc.HasExited) _overlayProc.Kill(); } catch { }
+                try { _overlayProc.Dispose(); } catch { }
+                _overlayProc = null;
+            }
+            UpdateOverlayUi();
+            if (!silent) ShowToast("叠加层已停止", false);
+        }
+
+        private void ToggleOverlayFromTray()
+        {
+            if (OverlayRunning()) StopOverlay(true);
+            else StartOverlay(true);
+            string msg = OverlayRunning() ? "性能叠加已开启" : "性能叠加已关闭";
+            try
+            {
+                if (_tray != null && !Visible)
+                    _tray.ShowBalloonTip(1500, "性能叠加", msg, ToolTipIcon.Info);
+            }
+            catch
+            {
+            }
+            ShowToast(msg, false);
+        }
+
+        private void EnsurePerf()
+        {
+            if (_perf != null) return;
+            try
+            {
+                _perf = new PerfMonitor(true);
+                _perfSnap = _perf.Sample();
+            }
+            catch (Exception ex)
+            {
+                Log.Error("初始化性能采样失败", ex);
+            }
+        }
+
+        private void UpdateOverlayUi()
+        {
+            if (_osStatePill == null) return;
+            bool running = OverlayRunning();
+            if (!running)
+            {
+                _osStatePill.SetText("未运行");
+                _osStatePill.FillColor = Theme.WithAlpha(Theme.Faint, 26);
+                _osStatePill.TextColor = Theme.Muted;
+            }
+            else if (_store.OverlayOnlyGame && !OverlayForm.IsGameForeground())
+            {
+                _osStatePill.SetText("运行中 · 等待游戏");
+                _osStatePill.FillColor = Theme.WithAlpha(Theme.Amber, 30);
+                _osStatePill.TextColor = Theme.Amber;
+            }
+            else
+            {
+                _osStatePill.SetText("运行中");
+                _osStatePill.FillColor = Theme.WithAlpha(Theme.Green, 30);
+                _osStatePill.TextColor = Theme.Green;
+            }
+            if (_osStartBtn != null) _osStartBtn.Enabled = !running;
+            if (_osStopBtn != null) _osStopBtn.Enabled = running;
+        }
+
+        private void UpdateOverlayLive()
+        {
+            EnsurePerf();
+            if (_perf == null) return;
+            _perfSnap = _perf.Sample();
+            PerfSnapshot s = _perfSnap;
+            _osValueText[0] = s.Fps >= 0 ? s.Fps.ToString(CultureInfo.InvariantCulture) : "—";
+            _osValueColor[0] = s.Fps < 0 ? Theme.Faint : (s.Fps >= 60 ? Theme.Green : (s.Fps >= 30 ? Theme.Amber : Theme.Red));
+            _osValueText[1] = s.Cpu >= 0 ? s.Cpu + "%" : "—";
+            _osValueColor[1] = Theme.Text;
+            _osValueText[2] = s.Gpu >= 0 ? s.Gpu + "%" : "—";
+            _osValueColor[2] = Theme.Text;
+            _osValueText[3] = string.Format("{0:0.0} GB", s.RamUsedGb);
+            _osValueColor[3] = Theme.Text;
+            _osCaps[3].Text = string.Format("内存 · 共 {0:0.0} GB", s.RamTotalGb);
+            if (_osLiveCard != null) _osLiveCard.Invalidate();            if (s.Fps >= 0)
+            {
+                _osHint.Text = "帧率来自桌面合成，上限＝屏幕刷新率；独占全屏时可能显示 —";
+                _osHint.ForeColor = Theme.Faint;
+            }
+            else
+            {
+                _osHint.Text = string.IsNullOrEmpty(s.FpsNote) ? "帧率采集准备中…" : ("帧率不可用：" + s.FpsNote);
+                _osHint.ForeColor = string.IsNullOrEmpty(s.FpsNote) ? Theme.Faint : Theme.Amber;
+            }
+            if (_osCapFps != null)
+            {
+                if (s.FpsAvailable || s.Fps >= 0)
+                {
+                    _osCapFps.Text = "帧率采集：可用（PresentMon，只读 ETW 会话）";
+                    _osCapFps.ForeColor = Theme.Green;
+                }
+                else if (string.IsNullOrEmpty(s.FpsNote))
+                {
+                    _osCapFps.Text = "帧率采集：检测中…";
+                    _osCapFps.ForeColor = Theme.Muted;
+                }
+                else
+                {
+                    _osCapFps.Text = "帧率采集：不可用（" + s.FpsNote + "）";
+                    _osCapFps.ForeColor = Theme.Amber;
+                }
+            }
+            if (_osCapGpu != null)
+            {
+                if (s.Gpu >= 0)
+                {
+                    _osCapGpu.Text = "GPU 计数器：可用（WMI 3D 引擎，按显卡分别求和）";
+                    _osCapGpu.ForeColor = Theme.Green;
+                }
+                else if (string.IsNullOrEmpty(s.GpuNote) || s.GpuNote.IndexOf("正在读取", StringComparison.Ordinal) >= 0)
+                {
+                    _osCapGpu.Text = "GPU 计数器：检测中…";
+                    _osCapGpu.ForeColor = Theme.Muted;
+                }
+                else
+                {
+                    _osCapGpu.Text = "GPU 计数器：不可用（" + s.GpuNote + "）";
+                    _osCapGpu.ForeColor = Theme.Amber;
+                }
+            }
+            UpdateOverlayUi();
+        }
+
+        private void SaveOverlayPreview()
+        {
+            try
+            {
+                EnsurePerf();
+                if (_perfSnap == null) _perfSnap = _perf != null ? _perf.Sample() : new PerfSnapshot();
+                string path = Path.Combine(AppPaths.DataDir, "overlay-preview.png");
+                int rc = OverlayPreview.Render(path, CurrentOverlayOptions(), _perfSnap, "性能叠加预览（当前采样）");
+                if (rc == 0) ShowToast("预览图已保存：" + path, false);
+                else ShowToast("预览图生成失败，详见日志", true);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("生成叠加层预览失败", ex);
+                ShowToast("预览图生成失败：" + ex.Message, true);
+            }
+        }
+
+        private void PaintOverlayMetrics(object sender, PaintEventArgs e)
+        {
+            if (_osLiveCard == null) return;
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            int colW = Math.Max(150, (_osLiveCard.Width - 44) / 4);
+            for (int i = 0; i < 4; i++)
+            {
+                using (SolidBrush brush = new SolidBrush(_osValueColor[i]))
+                    g.DrawString(_osValueText[i], Theme.NumBig, brush, 22 + i * colW, 64);
+            }
+        }
+
+        private void LayoutOverlay()
+        {
+            if (_osLiveCard == null) return;
+            int w = _osLiveCard.Width;
+            int colW = Math.Max(150, (w - 44) / 4);
+            for (int i = 0; i < 4; i++)
+            {
+                _osCaps[i].Location = new Point(22 + i * colW, 112);
+                _osCaps[i].Size = new Size(colW - 8, 18);
+            }
+            _osHint.Location = new Point(22, 136);
+            _osHint.Size = new Size(w - 44, 18);
+            RoundButton preview = null;
+            for (int i = 0; i < _osLiveCard.Controls.Count; i++)
+            {
+                if (string.Equals(_osLiveCard.Controls[i].Tag as string, "preview", StringComparison.Ordinal))
+                {
+                    preview = _osLiveCard.Controls[i] as RoundButton;
+                    break;
+                }
+            }
+            if (preview != null) preview.Location = new Point(w - 384, 168);
+            if (_osStartBtn != null) _osStartBtn.Location = new Point(w - 256, 168);
+            if (_osStopBtn != null) _osStopBtn.Location = new Point(w - 118, 168);
+            _osStatePill.Location = new Point(w - 120, 18);
+
+            for (int i = 0; i < _osPosBtns.Length; i++)
+                if (_osPosBtns[i] != null) _osPosBtns[i].Location = new Point(132 + i * 78, 74);
+            for (int i = 0; i < _osAlphaBtns.Length; i++)
+                if (_osAlphaBtns[i] != null) _osAlphaBtns[i].Location = new Point(132 + i * 78, 116);
+            for (int i = 0; i < _osScaleBtns.Length; i++)
+                if (_osScaleBtns[i] != null) _osScaleBtns[i].Location = new Point(132 + i * 78, 158);
+            for (int i = 0; i < _osItemBtns.Length; i++)
+                if (_osItemBtns[i] != null) _osItemBtns[i].Location = new Point(132 + i * 78, 200);
+        }
+
         private void BuildAce()
         {
             _aceStatusCard = NewCard(206);
@@ -692,6 +1261,11 @@ namespace DeltaForceTuner
                 "每个开关都有“恢复原始”；侧栏“恢复全部”会恢复所有本工具改过的设置和 ACE 亲和性。\n" +
                 "工具不修改游戏目录、ACE 文件、驱动、服务，也不关闭 Defender/VBS/内存完整性。\n" +
                 "如果 UAC 被拒绝、ACE 拒绝访问或电源计划锁定，工具会显示原因，不会强行写入。");
+            AddHelpCard("性能叠加", 200,
+                "打开侧栏“性能叠加”，点“启动叠加”会在屏幕角落生成一个置顶透明小窗，显示 FPS/CPU/GPU/内存。\n" +
+                "它是独立小进程：不注入 DLL、不挂钩子、不读写游戏内存，关主界面或点“停止”就消失。\n" +
+                "默认只在游戏前台显示；FPS 由 Intel PresentMon 采集，需要管理员权限，普通权限会显示“—”。\n" +
+                "任何叠加层都可能被个别反作弊判为异常：默认关闭，排位前建议关闭，出现提示立即停止。");
             AddHelpCard("ACE 说明", 160,
                 "ACE 是游戏自带的反作弊。它有时会把 CPU 吃到 10%–25%，还会周期性恢复自己的亲和性。\n" +
                 "本工具只调整运行中的 ACE 用户态进程（SGuard64 / SGuardSvc64 / ACE-Service64 等）的 CPU 亲和性，不结束、不暂停、不注入。\n" +
@@ -705,7 +1279,7 @@ namespace DeltaForceTuner
                 "Windows 10/11 x64；使用系统自带的 .NET Framework 4.8，无需安装运行时。\n" +
                 "程序是单个本地 exe；配置和备份只写到当前用户的 LocalAppData。\n" +
                 "建议把 exe 放在普通文件夹运行，不要放到游戏目录，避免被反作弊扫描误判。\n" +
-                "版本 1.0.1 · 构建时间 " + DateTime.Now.ToString("yyyy-MM-dd"));
+                "版本 1.1.0 · 构建时间 " + DateTime.Now.ToString("yyyy-MM-dd"));
         }
 
         private void AddHelpCard(string title, int height, string body)
@@ -853,6 +1427,7 @@ namespace DeltaForceTuner
                 _tray.Visible = true;
                 ContextMenuStrip menu = new ContextMenuStrip();
                 menu.Items.Add("显示主界面", null, delegate { ShowFromTray(); });
+                menu.Items.Add("切换性能叠加", null, delegate { ToggleOverlayFromTray(); });
                 menu.Items.Add("立即应用 ACE 小核", null, delegate { ApplyAce(false); });
                 menu.Items.Add("恢复 ACE 原始亲和性", null, delegate { RestoreAce(false); });
                 menu.Items.Add(new ToolStripSeparator());
@@ -889,6 +1464,7 @@ namespace DeltaForceTuner
             LayoutPages();
             LayoutHero();
             LayoutInfo();
+            LayoutOverlay();
             LayoutRecommendations();
             LayoutAceStatus();
             LayoutToast();
@@ -909,6 +1485,7 @@ namespace DeltaForceTuner
         {
             LayoutPage(_overviewPage);
             LayoutPage(_settingsPage);
+            LayoutPage(_overlayPage);
             LayoutPage(_acePage);
             LayoutPage(_helpPage);
             if (_settingsIntro != null)
@@ -1004,6 +1581,7 @@ namespace DeltaForceTuner
             if (!_navs.ContainsKey(key)) key = "overview";
             _overviewPage.Visible = key == "overview";
             _settingsPage.Visible = key == "settings";
+            _overlayPage.Visible = key == "overlay";
             _acePage.Visible = key == "ace";
             _helpPage.Visible = key == "help";
             foreach (KeyValuePair<string, NavButton> kv in _navs)
@@ -1021,6 +1599,11 @@ namespace DeltaForceTuner
                 _pageTitle.Text = "性能开关";
                 _pageSub.Text = "每一项都可以单独恢复；不修改游戏文件，不关闭安全功能。";
             }
+            else if (key == "overlay")
+            {
+                _pageTitle.Text = "性能叠加";
+                _pageSub.Text = "在游戏画面角落显示 FPS/CPU/GPU/内存；只做显示，不注入游戏。";
+            }
             else if (key == "ace")
             {
                 _pageTitle.Text = "ACE（可选）";
@@ -1034,6 +1617,18 @@ namespace DeltaForceTuner
             _store.LastPage = key;
             _store.Save();
             LayoutAll();
+            if (key == "overlay")
+            {
+                EnsurePerf();
+                if (_perf != null) _perf.SetActive(true);
+                UpdateOverlayLive();
+                if (_perfTimer != null) _perfTimer.Start();
+            }
+            else
+            {
+                if (_perf != null) _perf.SetActive(false);
+                if (_perfTimer != null) _perfTimer.Stop();
+            }
             RefreshPage(key);
         }
 
@@ -1041,6 +1636,7 @@ namespace DeltaForceTuner
         {
             if (key == "overview") RefreshOverview();
             else if (key == "settings") RefreshTweaks();
+            else if (key == "overlay") UpdateOverlayLive();
             else if (key == "ace") RefreshAce();
         }
 
@@ -1485,6 +2081,9 @@ namespace DeltaForceTuner
             {
                 _tick.Stop();
                 _toastTimer.Stop();
+                if (_perfTimer != null) { _perfTimer.Stop(); _perfTimer.Dispose(); }
+                StopOverlay(true);
+                if (_perf != null) { _perf.Dispose(); _perf = null; }
                 if (_store.RestoreOnExit && !_relaunching)
                 {
                     AceApplyResult r = _ace.RestoreAll();

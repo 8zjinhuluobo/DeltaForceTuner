@@ -4,7 +4,7 @@ Set-Location $root
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { throw "找不到 .NET Framework 编译器: $csc" }
-foreach ($f in @('dist\DeltaForceTuner.exe', 'dist\使用说明.txt', 'dist\preview.png', 'dist\SHA256.txt', 'README.md', 'assets\app.ico')) {
+foreach ($f in @('dist\DeltaForceTuner.exe', 'dist\使用说明.txt', 'dist\preview.png', 'dist\SHA256.txt', 'dist\PresentMon.exe', 'dist\PresentMon-LICENSE.txt', 'README.md', 'assets\app.ico')) {
     if (-not (Test-Path $f)) { throw "缺少文件: $f（请先运行 build.ps1）" }
 }
 
@@ -39,20 +39,23 @@ if ($LASTEXITCODE -ne 0) { throw "卸载程序编译失败 ($LASTEXITCODE)" }
 
 Write-Host '准备安装资源...'
 Copy-Item 'dist\DeltaForceTuner.exe' "$build\app.exe" -Force
-Copy-Item "$build\Uninstall.exe" "$build\uninstall.exe" -Force
 Copy-Item 'dist\使用说明.txt' "$build\readme.txt" -Force
 Copy-Item 'README.md' "$build\README.md" -Force
 Copy-Item 'dist\preview.png' "$build\preview.png" -Force
 Copy-Item 'dist\SHA256.txt' "$build\SHA256.txt" -Force
+Copy-Item 'dist\PresentMon.exe' "$build\PresentMon.exe" -Force
+Copy-Item 'dist\PresentMon-LICENSE.txt' "$build\PresentMon-LICENSE.txt" -Force
 
 Write-Host '编译安装程序...'
 $setupResources = @(
     "/resource:$build\app.exe,payload/app.exe",
-    "/resource:$build\uninstall.exe,payload/uninstall.exe",
+    "/resource:$build\Uninstall.exe,payload/uninstall.exe",
     "/resource:$build\readme.txt,payload/readme.txt",
     "/resource:$build\README.md,payload/README.md",
     "/resource:$build\preview.png,payload/preview.png",
-    "/resource:$build\SHA256.txt,payload/sha256.txt"
+    "/resource:$build\SHA256.txt,payload/sha256.txt",
+    "/resource:$build\PresentMon.exe,payload/PresentMon.exe",
+    "/resource:$build\PresentMon-LICENSE.txt,payload/PresentMon-LICENSE.txt"
 )
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
     /win32manifest:installer\setup.manifest /win32icon:assets\app.ico `
@@ -65,7 +68,7 @@ $appHash = (Get-FileHash 'dist\DeltaForceTuner.exe' -Algorithm SHA256).Hash
 $hash  DeltaForceTunerSetup.exe
 App SHA256: $appHash
 Name: 三角洲行动 · 本机调优助手
-Version: 1.0.1.0
+Version: 1.1.0.0
 Build: $(Get-Date -Format 'yyyy-MM-dd')
 "@ | Set-Content 'dist\Setup-SHA256.txt' -Encoding UTF8
 

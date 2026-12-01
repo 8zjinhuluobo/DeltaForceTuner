@@ -266,7 +266,7 @@ static bool WriteUninstallEntry(const wstring& dir, wstring& err)
         if (sizeKb < 1) sizeKb = 1;
     }
     SetRegString(key, L"DisplayName", APP_NAME);
-    SetRegString(key, L"DisplayVersion", L"1.0.1");
+    SetRegString(key, L"DisplayVersion", L"1.1.0");
     SetRegString(key, L"Publisher", L"Local");
     SetRegString(key, L"InstallLocation", dir);
     SetRegString(key, L"DisplayIcon", app + L",0");
@@ -345,6 +345,9 @@ static bool Install(const wstring& dir, bool desktop, bool shortcuts, bool reg, 
     if (!CreateDir(dir, err)) { msg = err; return false; }
     SetProgress(20); SetStatus(L"正在释放主程序…");
     if (!ExtractResource(IDR_APP, Join(dir, APP_EXE), err)) { msg = err; return false; }
+    SetProgress(28); SetStatus(L"正在释放帧率采集组件…");
+    if (!ExtractResource(IDR_PRESENTMON, Join(dir, L"PresentMon.exe"), err)) { msg = err; return false; }
+    ExtractResource(IDR_PRESENTMON_LICENSE, Join(dir, L"PresentMon-LICENSE.txt"), err);
     SetProgress(34); SetStatus(L"正在释放卸载程序…");
     if (!ExtractResource(IDR_UNINSTALL, Join(dir, UNINSTALL_EXE), err)) { msg = err; return false; }
     SetProgress(42); SetStatus(L"正在释放说明文件…");
@@ -648,7 +651,7 @@ static LRESULT CALLBACK SetupProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         HBRUSH bg = CreateSolidBrush(C_BG);
         FillRect(dc, &rc, bg);
         DeleteObject(bg);
-        DrawHeader(dc, rc, APP_NAME, L"安装程序 v1.0.1 · 本地运行 · 不修改游戏文件", false);
+        DrawHeader(dc, rc, APP_NAME, L"安装程序 v1.1.0 · 本地运行 · 不修改游戏文件", false);
 
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, C_TEXT);

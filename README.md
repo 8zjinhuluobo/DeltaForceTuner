@@ -77,6 +77,16 @@ ACE 通常有多个进程。全部塞进一颗 E 核虽然最“干净”，但�
 
 只改 Windows 进程亲和性，不修改 ACE 文件、不注入、不结束进程。但部分反作弊版本可能把“外部修改其进程设置”视为异常。工具第一次应用前会弹出一次确认；如果游戏提示异常，请立即点“恢复原始”并重启游戏。请自行确认游戏规则。
 
+### 4. 性能叠加显示（1.1.0 新增）
+
+侧栏“性能叠加”页点“启动叠加”，会在屏幕角落生成一个置顶透明小窗，显示 FPS / CPU / GPU / 内存。叠加层是独立小进程，只做显示，不注入游戏、不挂钩子、不读写游戏内存。
+
+- 默认“只在游戏前台显示”，切到桌面自动隐藏；可在托盘菜单“切换性能叠加”随时开关。
+- 可设置角落位置（左上/右上/左下/右下）、背景不透明度（80/90/95%）、字号（小/标准/大）、显示内容（FPS/CPU/GPU/内存逐项开关）。
+- FPS 来自 **Intel PresentMon 2.6.0**（MIT 许可，安装包内附带 `PresentMon.exe` 与其许可证），通过只读 ETW 会话统计游戏进程的呈现帧；CPU/GPU/内存来自系统只读接口。
+- PresentMon 启动采集会话需要管理员权限：**普通权限运行时 FPS 显示“—”**，以管理员身份运行工具即可；首次启动叠加层时 Windows 可能弹出 UAC。
+- 任何叠加层都可能被个别反作弊视为异常：默认关闭，排位前建议先关；游戏提示异常时立即停止叠加并重启游戏。
+
 ## 安装包
 
 双击 `dist\DeltaForceTunerSetup.exe`：
@@ -85,6 +95,7 @@ ACE 通常有多个进程。全部塞进一颗 E 核虽然最“干净”，但�
 - 创建开始菜单快捷方式，可选创建桌面快捷方式
 - 写入当前用户的“应用和功能”卸载信息
 - 安装器只释放程序文件，不修改游戏文件、ACE 文件、驱动或服务
+- 安装包内附带 `PresentMon.exe`（Intel PresentMon 2.6.0，MIT）与 `PresentMon-LICENSE.txt`，供性能叠加采集 FPS；安装时会显示“正在释放帧率采集组件”
 - 卸载时默认保留设置备份；可在卸载器里勾选一并删除
 
 安装包是原生 C++（MinGW g++ 8.1，32 位）编译，主程序仍是 .NET Framework 4.8。安装包未做商业签名，SmartScreen 可能提示“未知发布者”。
@@ -95,6 +106,7 @@ ACE 通常有多个进程。全部塞进一颗 E 核虽然最“干净”，但�
 2. 普通权限即可查看检测结果；首次修改 HKLM 项时，工具会询问是否以管理员身份重启。
 3. 概览页点“一键应用推荐”，然后按“游戏内建议”调整画质/分辨率。
 4. 可以关闭窗口最小化到托盘；游戏结束后从托盘“退出工具”。
+5. 需要看帧率时，到“性能叠加”页点“启动叠加”（建议以管理员身份运行，否则 FPS 显示“—”）；托盘菜单可随时开关。
 
 ACE 页是可选的，默认关闭；普通用户不需要进入。若确实要尝试，启动游戏进入大厅后，在“ACE（可选）”页选择“E 核组”或“单颗 E 核”，手动点“立即应用”。
 
@@ -155,6 +167,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build-cpp.ps1
   - 按注册表登记的 `QuietUninstallString` 静默卸载退出码 0，程序目录/开始菜单/桌面快捷方式/注册表项全部清除，`%LocalAppData%\DeltaForceTuner` 设置备份按设计保留。
 - 真机比对游戏文件：三个 ACE 文件哈希与基线完全一致；游戏主程序 `DeltaForceClient-Win64-Shipping.exe` 有变化（2026-11-08 被 Steam 更新，+10MB），与本工具无关，细节见上述验收记录。
 - 2026-11-14 修复「鼠标加速」开关的一个真实缺陷：`SystemParametersInfo(SPI_SETMOUSE)` 的参数数组顺序应为 `{threshold1, threshold2, acceleration}`，旧代码却按 `{speed, threshold1, threshold2}` 写入。关闭加速时三个值都是 0，问题看不出来；但「停用 / 恢复原始」会把 `MouseSpeed` 写成 `MouseThreshold2` 的值（默认 10），等于把指针加速拉到最大，手感就是“点了反而更飘”。已改为正确顺序，并在真机往返验证：apply → `0/0/0`，disable → `1/6/10`（即原值）。详见 `evidence\bugfix-mouse-accel-2026-11-14.txt`。
+- 2026-12-01 完成 1.1.0 验收：C++ 与 C# 安装器静默安装均退出码 0（需加 `--force-close` 先关闭正在运行的本体），安装目录 8 个文件齐全（含 `PresentMon.exe` 与许可证）；安装版主程序 `--selftest` 输出 `RESULT=PASS`；静默卸载退出码 0，安装目录清空。
+- 2026-12-01 用桩程序验证 FPS 解析：桩每秒写 30 行、实测 21.4 行/秒，叠加层显示 `21 FPS`，与真实行数一致；错误桩（stderr 报 access denied）稳定显示“—”，且不会重复拉起 PresentMon。
 
 ## 已知限制
 
@@ -165,6 +179,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build-cpp.ps1
 - exe 未做商业代码签名，首次运行可能出现 SmartScreen“未知发布者”提示；可核对 SHA256。
 - 本仓库所在的 `deepseek-harness` 工作区目录带完整性标签（Mandatory Label\Low Mandatory Level），在该目录里直接运行安装包会静默失败（退出码 1、不装文件、不写日志），因为它继承低完整性级别、写不了 `%LocalAppData%` 和 `%TEMP%`。这是目录环境问题，不是安装包缺陷：把 `DeltaForceTunerSetup.exe` 复制到桌面或任意普通目录再运行即可（真机验收就是这么做的）。
 - HAGS 是否有效取决于显卡/驱动，标为“可选”，不会默认开启。
+- 性能叠加的 FPS 采集依赖 PresentMon 的 ETW 会话，**需要管理员权限**；普通权限运行时 FPS 显示“—”。独占全屏游戏下叠加层可能不可见，建议用无边框窗口。
 
 ## 从源码构建
 
@@ -189,6 +204,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build-cpp.ps1
 
 ## 更新记录
 
+- 1.1.0（2026-12-01）
+  - 新增「性能叠加」页与游戏内 OSD：置顶透明小窗显示 FPS / CPU / GPU / 内存，默认只在游戏前台显示，托盘可随时开关；支持角落位置、背景不透明度、字号、显示内容逐项设置。
+  - FPS 改用 **Intel PresentMon 2.6.0**（MIT）采集游戏进程的真实呈现帧，安装包内附带 `PresentMon.exe` 与许可证；此前 DXGI 桌面复制只能反映屏幕合成帧率，静止桌面也会显示 60，已移除。
+  - PresentMon 启动 ETW 会话需要管理员权限：普通权限下 FPS 显示“—”，不会重复拉起或卡死。
+  - 自检新增性能叠加能力项；`--overlay` / `--overlay-render` 支持独立叠加窗与预览图。
+  - C++ 与 C# 两套安装器均改为 1.1.0，并释放 `PresentMon.exe`、`PresentMon-LICENSE.txt`；静默安装新增 `--force-close` 关闭正在运行的本体。
 - 1.0.1（2026-11-14）
   - 修复「关闭鼠标加速」的参数错位：`SPI_SETMOUSE` 要求 `{threshold1, threshold2, acceleration}`，旧代码按 `{speed, threshold1, threshold2}` 写，导致「停用 / 恢复原始」把 `MouseSpeed` 写成 `MouseThreshold2`（默认 10），等效把指针加速拉满、手感变飘。
   - 修复安装器日志格式串（`%s` → `%ls`）：此前每行日志只输出首字符，`OK ...` 变 `O`。
@@ -199,10 +220,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build-cpp.ps1
 ## SHA256
 
 ```
-68C631B8392FC01243C3978F8B0277290741B9EEC7BF7D25069DE6C819795AFE  DeltaForceTuner.exe
-695F456AB7D164EF9D26538A2B42A150607AC20DCF7867793F4BD4C6AC1973B2  DeltaForceTunerSetup.exe
+D319D948E17514452D8F19A4910DFACE214133E76E81DF9CD09201BD73935CA4  DeltaForceTuner.exe
 ```
 
-构建时间：2026-11-14（版本 1.0.1：主程序修复「鼠标加速」开关的 SPI_SETMOUSE 参数顺序缺陷，安装器修复日志截断）。安装包哈希同时写在 `dist\Setup-SHA256.txt`，主程序哈希在 `dist\SHA256.txt`。
+构建时间：2026-12-01（版本 1.1.0：新增性能叠加显示，FPS 改用 Intel PresentMon 采集；安装包内置 PresentMon 与 MIT 许可证）。安装包每次打包后哈希都会变化，请以 `dist\Setup-SHA256.txt` 为准；主程序哈希在 `dist\SHA256.txt`。
 
 注意：本 README 会被嵌进安装包，因此安装包内那份 README 的哈希行可能落后一个构建版本；以 `dist\Setup-SHA256.txt` 为准。

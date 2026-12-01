@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -245,7 +245,7 @@ namespace DeltaForceTuner.Setup
                 g.DrawString("三角洲行动 · 本机调优助手", f, b, new PointF(90, 30));
             using (SolidBrush b = new SolidBrush(Theme.Muted))
             using (Font f = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Regular, GraphicsUnit.Point))
-                g.DrawString("安装程序 v1.0.1 · 本地运行 · 可逆调整 · 不修改游戏文件", f, b, new PointF(92, 62));
+                g.DrawString("安装程序 v1.1.0 · 本地运行 · 可逆调整 · 不修改游戏文件", f, b, new PointF(92, 62));
             using (Pen p = new Pen(Theme.BorderSoft, 1f))
                 g.DrawLine(p, 26, 100, 694, 100);
         }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -45,6 +45,29 @@ namespace DeltaForceTuner
                 else if (!string.IsNullOrEmpty(disable)) action = "disable:" + disable;
                 if (GetArg(args, "--ace-apply") != null) action = "ace-apply";
                 if (GetArg(args, "--ace-restore") != null) action = "ace-restore";
+
+                string overlayRender = GetArg(args, "--overlay-render");
+                if (overlayRender != null)
+                {
+                    OverlayOptions opt = OverlayOptions.Parse(args);
+                    return OverlayPreview.Render(overlayRender, opt, GetArg(args, "--overlay-demo") != null);
+                }
+
+                if (GetArg(args, "--overlay") != null)
+                {
+                    // 叠加层是独立的小进程：主界面退出/崩溃不会把它留在屏幕上，托盘也能随时关掉。
+                    bool created;
+                    using (Mutex mutex = new Mutex(true, "DeltaForceTunerOverlay", out created))
+                    {
+                        if (!created) return 0;
+                        OverlayOptions opt = OverlayOptions.Parse(args);
+                        using (OverlayForm form = new OverlayForm(opt))
+                        {
+                            Application.Run(form);
+                        }
+                    }
+                    return 0;
+                }
 
                 if (render != null)
                 {
@@ -93,7 +116,14 @@ namespace DeltaForceTuner
                     Application.DoEvents();
                     form.ClientSize = new Size(1200, height);
                     Application.DoEvents();
-                    Thread.Sleep(350);
+                    // 叠加页要等 DXGI/WMI 采样出第一组数据，否则截图里全是“—”
+                    int wait = string.Equals(page, "overlay", StringComparison.OrdinalIgnoreCase) ? 2800 : 350;
+                    DateTime until = DateTime.Now.AddMilliseconds(wait);
+                    while (DateTime.Now < until)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(40);
+                    }
                     Application.DoEvents();
                     using (Bitmap bmp = new Bitmap(form.Width, form.Height))
                     {
@@ -117,7 +147,12 @@ namespace DeltaForceTuner
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
-                if (string.Equals(a, name, StringComparison.OrdinalIgnoreCase)) return "";
+                if (string.Equals(a, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                        return args[i + 1];
+                    return "";
+                }
                 if (a.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase))
                     return a.Substring(name.Length + 1);
             }
