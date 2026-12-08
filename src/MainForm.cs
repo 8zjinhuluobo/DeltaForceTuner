@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -310,7 +310,7 @@ namespace DeltaForceTuner
             local.Size = new Size(190, 18);
             bottom.Controls.Add(local);
 
-            Label ver = MakeLabel("v1.1.0 · 所有更改可恢复", Theme.Tiny, Theme.Faint, Theme.Sidebar);
+            Label ver = MakeLabel("v1.1.1 · 所有更改可恢复", Theme.Tiny, Theme.Faint, Theme.Sidebar);
             ver.Location = new Point(18, 62);
             ver.Size = new Size(200, 18);
             bottom.Controls.Add(ver);
@@ -1265,6 +1265,7 @@ namespace DeltaForceTuner
                 "打开侧栏“性能叠加”，点“启动叠加”会在屏幕角落生成一个置顶透明小窗，显示 FPS/CPU/GPU/内存。\n" +
                 "它是独立小进程：不注入 DLL、不挂钩子、不读写游戏内存，关主界面或点“停止”就消失。\n" +
                 "默认只在游戏前台显示；FPS 由 Intel PresentMon 采集，需要管理员权限，普通权限会显示“—”。\n" +
+                "如果游戏里看不到，请把游戏显示模式改成“无边框窗口”：独占全屏下系统不允许任何非注入叠加层显示。\n" +
                 "任何叠加层都可能被个别反作弊判为异常：默认关闭，排位前建议关闭，出现提示立即停止。");
             AddHelpCard("ACE 说明", 160,
                 "ACE 是游戏自带的反作弊。它有时会把 CPU 吃到 10%–25%，还会周期性恢复自己的亲和性。\n" +
@@ -1279,7 +1280,7 @@ namespace DeltaForceTuner
                 "Windows 10/11 x64；使用系统自带的 .NET Framework 4.8，无需安装运行时。\n" +
                 "程序是单个本地 exe；配置和备份只写到当前用户的 LocalAppData。\n" +
                 "建议把 exe 放在普通文件夹运行，不要放到游戏目录，避免被反作弊扫描误判。\n" +
-                "版本 1.1.0 · 构建时间 " + DateTime.Now.ToString("yyyy-MM-dd"));
+                "版本 1.1.1 · 构建时间 " + DateTime.Now.ToString("yyyy-MM-dd"));
         }
 
         private void AddHelpCard(string title, int height, string body)

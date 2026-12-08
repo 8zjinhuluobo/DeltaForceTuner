@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw "测试版编译失败 ($LASTEXITCODE)" }
 $hash = (Get-FileHash 'dist\DeltaForceTuner.exe' -Algorithm SHA256).Hash
 Copy-Item $presentmon 'dist\PresentMon.exe' -Force
 Copy-Item 'tools\PresentMon-LICENSE.txt' 'dist\PresentMon-LICENSE.txt' -Force
-$ver = '1.1.0.0'
+$ver = '1.1.1.0'
 $txt = $hash + "  DeltaForceTuner.exe`r`nPresentMon SHA256: " + $presentmonSha + "`r`nName: 三角洲行动 · 本机调优助手`r`nVersion: $ver`r`nBuild: " + (Get-Date -Format 'yyyy-MM-dd') + "`r`n"
 [System.IO.File]::WriteAllText((Join-Path $root 'dist\SHA256.txt'), $txt, (New-Object Text.UTF8Encoding($false)))
 "GUI:  dist\DeltaForceTuner.exe"

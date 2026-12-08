@@ -52,3 +52,15 @@
 D319D948E17514452D8F19A4910DFACE214133E76E81DF9CD09201BD73935CA4  DeltaForceTuner.exe
 BEC8507BECD20CC153B76F35897D1EB22A0F1D3EC78CD40C8F7460BD8E0A1CAF  DeltaForceTunerSetup.exe
 B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF  PresentMon.exe（Intel 官方 2.6.0 x64）
+
+六、1.1.1 补丁（2026-12-08）
+- 现象：游戏切到全屏后叠加层不显示。
+- 改动：
+  1) 每 900ms 按游戏窗口所在显示器重算角落位置，避免全屏切换分辨率后窗口停在旧坐标（如 2520x1680 切到 1920x1080 后跑到屏幕外）。
+  2) 每次前台切换把窗口重新压回 HWND_TOPMOST，避免被游戏/其他置顶窗抢 Z 序。
+  3) 显示/隐藏时写日志：前台窗口 pid、进程名、窗口矩形、标题，便于区分“被隐藏”还是“显示了但被盖住”。
+- 已知边界：独占全屏（Exclusive Fullscreen）下 DWM 不合成其他窗口，任何非注入叠加层都无法显示；
+  需要改用“无边框窗口”。这不是置顶逻辑能解决的。
+- 桌面常显验证：--overlay --only-game=0 --pos=br，窗口落在屏幕右下角 176x97，
+  截屏确认卡片完整显示；前台为 explorer 时日志出现“叠加隐藏 fg=0x… proc=explorer.exe”。
+- 1.1.1 安装包静默安装/卸载：exit 0，8 文件，版本 1.1.1.0，目录清空。

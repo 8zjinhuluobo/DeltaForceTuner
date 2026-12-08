@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -12,7 +12,7 @@ namespace DeltaForceTuner.Setup
     internal static class InstallInfo
     {
         public const string ProductName = "三角洲行动 · 本机调优助手";
-        public const string Version = "1.1.0";
+        public const string Version = "1.1.1";
         public const string Publisher = "Local";
         public const string AppExeName = "DeltaForceTuner.exe";
         public const string UninstallerName = "Uninstall.exe";

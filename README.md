@@ -204,6 +204,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build-cpp.ps1
 
 ## 更新记录
 
+- 1.1.1（2026-12-08）
+  - 修复切全屏后叠加层“不见了”：全屏切换会改变分辨率/所在显示器，叠加层现在每轮按游戏窗口所在屏幕重新计算角落位置，并在前台切换时重新压回最顶层。
+  - 叠加显示/隐藏时写入日志（前台窗口 pid、进程名、位置尺寸、标题），便于排查。
+  - 帮助文案补充：独占全屏下任何非注入叠加层都无法显示，游戏请用“无边框窗口”。
 - 1.1.0（2026-12-01）
   - 新增「性能叠加」页与游戏内 OSD：置顶透明小窗显示 FPS / CPU / GPU / 内存，默认只在游戏前台显示，托盘可随时开关；支持角落位置、背景不透明度、字号、显示内容逐项设置。
   - FPS 改用 **Intel PresentMon 2.6.0**（MIT）采集游戏进程的真实呈现帧，安装包内附带 `PresentMon.exe` 与许可证；此前 DXGI 桌面复制只能反映屏幕合成帧率，静止桌面也会显示 60，已移除。
@@ -220,9 +224,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build-cpp.ps1
 ## SHA256
 
 ```
-D319D948E17514452D8F19A4910DFACE214133E76E81DF9CD09201BD73935CA4  DeltaForceTuner.exe
+BED648080ABD4F0B1A99DE7138F9CD7EA587943677034164C8B691823DF4A333  DeltaForceTuner.exe
 ```
 
-构建时间：2026-12-01（版本 1.1.0：新增性能叠加显示，FPS 改用 Intel PresentMon 采集；安装包内置 PresentMon 与 MIT 许可证）。安装包每次打包后哈希都会变化，请以 `dist\Setup-SHA256.txt` 为准；主程序哈希在 `dist\SHA256.txt`。
+构建时间：2026-12-08（版本 1.1.1：修复全屏切换后叠加层位置/置顶，补充全屏排查日志；FPS 由 Intel PresentMon 采集）。安装包每次打包后哈希都会变化，请以 `dist\Setup-SHA256.txt` 为准；主程序哈希在 `dist\SHA256.txt`。
 
 注意：本 README 会被嵌进安装包，因此安装包内那份 README 的哈希行可能落后一个构建版本；以 `dist\Setup-SHA256.txt` 为准。

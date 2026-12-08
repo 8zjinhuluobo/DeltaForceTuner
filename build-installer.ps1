@@ -68,7 +68,7 @@ $appHash = (Get-FileHash 'dist\DeltaForceTuner.exe' -Algorithm SHA256).Hash
 $hash  DeltaForceTunerSetup.exe
 App SHA256: $appHash
 Name: 三角洲行动 · 本机调优助手
-Version: 1.1.0.0
+Version: 1.1.1.0
 Build: $(Get-Date -Format 'yyyy-MM-dd')
 "@ | Set-Content 'dist\Setup-SHA256.txt' -Encoding UTF8
 

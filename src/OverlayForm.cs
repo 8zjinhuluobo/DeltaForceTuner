@@ -266,7 +266,7 @@ namespace DeltaForceTuner
             _perf = new PerfMonitor(true);
             _perf.SetActive(true);
             _snap = _perf.Sample();
-            PlaceAtCorner();
+            PlaceAtCorner(IntPtr.Zero);
 
             _sampleTimer = new System.Windows.Forms.Timer();
             _sampleTimer.Interval = 1000;
@@ -345,24 +345,45 @@ namespace DeltaForceTuner
                 }
             }
 
+            IntPtr fg = Native.GetForegroundWindow();
+            bool game = fg != IntPtr.Zero && IsGameWindow(fg);
+
             if (_opt.OnlyGame)
             {
-                bool game = IsGameForeground();
                 if (game != Visible)
                 {
                     Visible = game;
-                    if (game) PlaceAtCorner();
+                    if (game) PlaceAtCorner(fg);
+                    Log.Info(string.Format("叠加{0}：{1}", game ? "显示" : "隐藏", DescribeWindow(fg)));
                 }
             }
             else if (!Visible)
             {
                 Visible = true;
             }
+
+            if (Visible)
+            {
+                // 全屏切换可能改变分辨率/所在显示器，每轮按游戏窗口重算角落，并重新压回最顶层
+                PlaceAtCorner(game ? fg : IntPtr.Zero);
+                Native.KeepTopmost(Handle);
+            }
         }
 
-        private void PlaceAtCorner()
+        private void PlaceAtCorner(IntPtr gameHwnd)
         {
             Rectangle screen = Screen.PrimaryScreen.Bounds;
+            Native.RECT gr = new Native.RECT();
+            bool onGame = false;
+            if (gameHwnd != IntPtr.Zero && IsGameWindow(gameHwnd) && Native.GetWindowRect(gameHwnd, out gr))
+            {
+                onGame = gr.Right > gr.Left && gr.Bottom > gr.Top;
+            }
+            if (onGame)
+            {
+                screen = Screen.FromRectangle(new Rectangle(gr.Left, gr.Top, gr.Right - gr.Left, gr.Bottom - gr.Top)).Bounds;
+            }
+
             int margin = 18;
             int x;
             int y;
@@ -371,12 +392,17 @@ namespace DeltaForceTuner
             else if (pos == "bl") { x = screen.Left + margin; y = screen.Bottom - Height - margin; }
             else if (pos == "br") { x = screen.Right - Width - margin; y = screen.Bottom - Height - margin; }
             else { x = screen.Right - Width - margin; y = screen.Top + margin; }
-            Location = new Point(x, y);
+            Point p = new Point(x, y);
+            if (Location != p) Location = p;
         }
 
         public static bool IsGameForeground()
         {
-            IntPtr hwnd = Native.GetForegroundWindow();
+            return IsGameWindow(Native.GetForegroundWindow());
+        }
+
+        private static bool IsGameWindow(IntPtr hwnd)
+        {
             if (hwnd == IntPtr.Zero) return false;
             int pid;
             Native.GetWindowThreadProcessId(hwnd, out pid);
@@ -400,6 +426,21 @@ namespace DeltaForceTuner
                 }
             }
             return false;
+        }
+
+        private static string DescribeWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return "fg=0x0（无前台窗口）";
+            int pid = 0;
+            Native.GetWindowThreadProcessId(hwnd, out pid);
+            string path = Native.GetProcessPath(pid);
+            string name = string.IsNullOrEmpty(path) ? "?" : Path.GetFileName(path);
+            Native.RECT r;
+            string rect = Native.GetWindowRect(hwnd, out r)
+                ? string.Format("{0},{1} {2}x{3}", r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top)
+                : "?";
+            return string.Format("fg=0x{0:X} pid={1} proc={2} rect={3} title={4}",
+                hwnd.ToInt64(), pid, name, rect, Native.GetWindowText(hwnd));
         }
     }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -24,7 +24,7 @@ namespace DeltaForceTuner
 
                 sb.AppendLine("三角洲行动 · 本机调优助手 — 只读自检");
                 sb.AppendLine("生成时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-                sb.AppendLine("程序版本: 1.1.0");
+                sb.AppendLine("程序版本: 1.1.1");
                 sb.AppendLine("管理员权限: " + (Elevation.IsAdmin ? "是" : "否"));
                 sb.AppendLine("配置文件: " + store.FilePath);
                 sb.AppendLine();
